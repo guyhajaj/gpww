@@ -526,5 +526,13 @@
     "page_url": "https://gpww.differentdrum.ca/2026/11/21/november-21st/",
     "title": "November 21st",
     "type": "audio/mpeg"
+  },
+  "/2026/11/28/november-28th/": {
+    "date": "2026-11-28",
+    "length": 143633534,
+    "mp3": "https://worldwide.differentdrum.ca/261128-Zakia_Sewell-BBC6music.mp3",
+    "page_url": "https://gpww.differentdrum.ca/2026/11/28/november-28th/",
+    "title": "November 28th",
+    "type": "audio/mpeg"
   }
 }
