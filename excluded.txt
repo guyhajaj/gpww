@@ -1,0 +1,3 @@
+# Episode dates (YYYY-MM-DD) to keep out of the feed, one per line.
+# Use this for weeks where someone other than Gilles hosted.
+2026-11-28   # Zakia Sewell guest host

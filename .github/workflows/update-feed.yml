@@ -10,6 +10,7 @@ on:
     paths:
       - "tracklists/**"
       - "gen_feed.py"
+      - "excluded.txt"
 
 permissions:
   contents: write

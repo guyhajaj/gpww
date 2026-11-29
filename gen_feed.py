@@ -144,15 +144,35 @@ def build_feed(episodes):
 
 # ---------- main ----------
 
+def load_excluded():
+    """Dates (YYYY-MM-DD) from excluded.txt that must stay out of the feed. '#' starts a comment."""
+    f = Path("excluded.txt")
+    if not f.exists():
+        return set()
+    out = set()
+    for line in f.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            out.add(line)
+    return out
+
+
 def main():
     cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
 
+    # Dates listed in excluded.txt (e.g. a guest host's show) never go into the feed.
+    excluded = load_excluded()
+    for path in [p for p, e in cache.items() if e["date"] in excluded]:
+        print(f"Removing excluded episode {cache[path]['date']} from the feed")
+        del cache[path]
+
     # Scheduled Saturday runs set STOP_IF_TODAY_PRESENT=true: once today's episode is
-    # already in the feed there is nothing left to wait for, so exit without touching the site.
+    # already in the feed (or is excluded) there is nothing left to wait for, so exit
+    # without touching the site.
     if os.environ.get("STOP_IF_TODAY_PRESENT", "").lower() == "true":
         today = datetime.now(timezone.utc).date().isoformat()
-        if any(e["date"] == today for e in cache.values()):
-            print(f"Today's episode ({today}) is already in the feed - nothing to do this week")
+        if today in excluded or any(e["date"] == today for e in cache.values()):
+            print(f"Today's episode ({today}) is already handled - nothing to do this week")
             return
 
     body, _ = fetch(SITE + "/")  # if this fails the run fails, so you get a notification
@@ -160,7 +180,7 @@ def main():
     if not found:
         sys.exit("No episode links found on the home page - has the site layout changed?")
 
-    new = [(p, d) for p, d in found if p not in cache]
+    new = [(p, d) for p, d in found if p not in cache and d not in excluded]
     print(f"{len(found)} episodes on site, {len(new)} new")
 
     for path, date in new:
