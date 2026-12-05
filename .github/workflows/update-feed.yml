@@ -2,9 +2,12 @@ name: Update RSS feed
 
 on:
   schedule:
-    # Saturdays only: every 30 min from 18:00 to 23:30 UTC. Once that day's episode is
-    # in the feed, the remaining runs exit immediately (see STOP_IF_TODAY_PRESENT below).
-    - cron: "0,30 18-23 * * 6"
+    # Saturday 18:07-23:52 UTC every 15 min, plus Sunday catch-up runs at 01:07, 05:07 and 09:07 UTC.
+    # Odd minutes on purpose: GitHub delays or drops scheduled runs at :00 and :30.
+    # Once the latest Saturday's show has been handled, remaining runs exit immediately
+    # (see STOP_IF_TODAY_PRESENT below).
+    - cron: "7,22,37,52 18-23 * * 6"
+    - cron: "7 1,5,9 * * 0"
   workflow_dispatch:         # lets you run it by hand from the Actions tab
   push:                      # also rebuild right after you add/edit a tracklist
     paths:

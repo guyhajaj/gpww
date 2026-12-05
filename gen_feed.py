@@ -21,7 +21,7 @@ import re
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
 from urllib.parse import urljoin
@@ -81,6 +81,12 @@ def parse_episode(page_html, page_url):
 
 # ---------- feed building ----------
 
+def is_gilles(mp3_url):
+    """Guest-host shows are named after the host (e.g. 261205-Zakia_Sewell-BBC6music.mp3).
+    Only shows whose mp3 filename contains 'gilles' go into the feed."""
+    return "gilles" in mp3_url.rsplit("/", 1)[-1].lower()
+
+
 def read_tracklist(date_iso):
     """Return the text of tracklists/<date>.txt (or .md) if it exists, else ''."""
     for ext in (".txt", ".md"):
@@ -114,7 +120,8 @@ def build_feed(episodes):
     ET.SubElement(ch, f"{{{ITUNES}}}category", {"text": "Music"})
     ET.SubElement(ch, f"{{{ITUNES}}}explicit").text = "false"
 
-    items = sorted(episodes.values(), key=lambda e: e["date"], reverse=True)
+    items = sorted((e for e in episodes.values() if is_gilles(e["mp3"])),
+                   key=lambda e: e["date"], reverse=True)
 
     def pubdate(iso):
         # noon UTC so the date doesn't shift in any timezone
@@ -166,13 +173,15 @@ def main():
         print(f"Removing excluded episode {cache[path]['date']} from the feed")
         del cache[path]
 
-    # Scheduled Saturday runs set STOP_IF_TODAY_PRESENT=true: once today's episode is
-    # already in the feed (or is excluded) there is nothing left to wait for, so exit
-    # without touching the site.
+    # Scheduled runs set STOP_IF_TODAY_PRESENT=true: once the most recent Saturday's show
+    # has been seen (added to the feed, skipped as a guest host, or excluded) there is
+    # nothing left to wait for, so exit without touching the site. Using "most recent
+    # Saturday" (not "today") lets Sunday catch-up runs stop too.
     if os.environ.get("STOP_IF_TODAY_PRESENT", "").lower() == "true":
-        today = datetime.now(timezone.utc).date().isoformat()
-        if today in excluded or any(e["date"] == today for e in cache.values()):
-            print(f"Today's episode ({today}) is already handled - nothing to do this week")
+        today = datetime.now(timezone.utc).date()
+        show = (today - timedelta(days=(today.weekday() - 5) % 7)).isoformat()
+        if show in excluded or any(e["date"] == show for e in cache.values()):
+            print(f"Latest show ({show}) is already handled - nothing to do")
             return
 
     body, _ = fetch(SITE + "/")  # if this fails the run fails, so you get a notification
