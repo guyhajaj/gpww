@@ -10,7 +10,16 @@
     <itunes:image href="https://gpww.differentdrum.ca/assets/images/gilles-peterson-bbc6music-sqr-bw-dithered-pixel2.jpg" />
     <itunes:category text="Music" />
     <itunes:explicit>false</itunes:explicit>
-    <lastBuildDate>Sat, 21 Nov 2026 12:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Sat, 05 Dec 2026 12:00:00 +0000</lastBuildDate>
+    <item>
+      <title>2026-12-05 - December 5th</title>
+      <link>https://gpww.differentdrum.ca/2026/12/05/december-5th/</link>
+      <guid isPermaLink="true">https://gpww.differentdrum.ca/2026/12/05/december-5th/</guid>
+      <pubDate>Sat, 05 Dec 2026 12:00:00 +0000</pubDate>
+      <description>&lt;p&gt;Gilles Peterson Worldwide, BBC 6 Music - broadcast 2026-12-05.&lt;/p&gt;</description>
+      <enclosure url="https://worldwide.differentdrum.ca/261205-Zakia_Sewell-BBC6music.mp3" length="144060733" type="audio/mpeg" />
+      <itunes:image href="https://gpww.differentdrum.ca/assets/images/gilles-peterson-bbc6music-sqr-bw-dithered-pixel2.jpg" />
+    </item>
     <item>
       <title>2026-11-21 - November 21st</title>
       <link>https://gpww.differentdrum.ca/2026/11/21/november-21st/</link>
