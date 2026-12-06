@@ -10,6 +10,10 @@ How it works
   4. Write docs/feed.xml (newest episode first).
   5. If tracklists/YYYY-MM-DD.txt exists for an episode, its text becomes part of
      that episode's description.
+  6. Each episode is looked up on the BBC 6 Music schedule for its date. The BBC's
+     subtitle (e.g. "Thakzin in conversation and a tribute to Juan Atkins") becomes
+     part of the title, its blurb goes in the description, and weeks where someone
+     else "sits in" for Gilles are left out of the feed.
 
 Standard library only. Set FEED_URL to the public address of feed.xml (optional,
 used for the feed's self-link).
@@ -34,6 +38,10 @@ TRACKLIST_DIR = Path("tracklists")  # put one file per show here, named YYYY-MM-
 FEED_URL = os.environ.get("FEED_URL", "")
 USER_AGENT = "gpww-personal-rss/1.0 (personal podcast feed; checks the site about once a day)"
 DELAY_SECONDS = 1.0  # pause between requests to be gentle on the site
+BBC_SCHEDULE = "https://www.bbc.co.uk/schedules/p00fzl65/{y}/{m}/{d}"  # BBC Radio 6 Music, one page per day
+BBC_BACKFILL = int(os.environ.get("BBC_BACKFILL", "10"))  # older episodes to look up per run
+# BBC wording when someone else presents, e.g. "Zakia Sewell sits in: ..."
+SIT_IN = re.compile(r"\b(sits? in|sitting in|sat in|stands? in|standing in|covers? for|guest[- ]host\w*)\b", re.I)
 
 CHANNEL_TITLE = "Gilles Peterson Worldwide (archive)"
 CHANNEL_DESC = "Archived Gilles Peterson Worldwide radio shows (BBC 6 Music) for listening back."
@@ -79,6 +87,58 @@ def parse_episode(page_html, page_url):
     return title, mp3
 
 
+# ---------- BBC schedule ----------
+
+LD_JSON = re.compile(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', re.S | re.I)
+
+
+def parse_bbc_schedule(page_html, date_iso):
+    """Find the Gilles Peterson show broadcast on date_iso in a BBC schedule page's JSON-LD.
+    Returns {"subtitle", "synopsis"} or None if the page has no such show."""
+    for m in LD_JSON.finditer(page_html):
+        try:
+            data = json.loads(m.group(1))
+        except ValueError:
+            continue
+        graph = data.get("@graph", []) if isinstance(data, dict) else data
+        for o in graph if isinstance(graph, list) else []:
+            if not isinstance(o, dict) or o.get("@type") != "RadioEpisode":
+                continue
+            if not str((o.get("partOfSeries") or {}).get("name", "")).startswith("Gilles Peterson"):
+                continue
+            if not str((o.get("publication") or {}).get("startDate", "")).startswith(date_iso):
+                continue
+            return {"subtitle": html.unescape(str(o.get("name") or "")).strip(),
+                    "synopsis": html.unescape(str(o.get("description") or "")).strip()}
+    return None
+
+
+def lookup_bbc(date_iso):
+    """Fetch that day's BBC schedule. Returns (ok, info): ok=False means the page could not be
+    read (try again later); ok=True with info=None means the page has no Gilles show."""
+    y, m, d = date_iso.split("-")
+    try:
+        time.sleep(DELAY_SECONDS)
+        page, _ = fetch(BBC_SCHEDULE.format(y=y, m=m, d=d))
+    except Exception as exc:
+        print(f"  BBC schedule lookup failed for {date_iso}: {exc}")
+        return False, None
+    return True, parse_bbc_schedule(page.decode("utf-8", "replace"), date_iso)
+
+
+def apply_bbc(entry, info):
+    """Store the BBC details on a cached episode and decide whether it's a guest-host week."""
+    entry["bbc_checked"] = True
+    entry["subtitle"] = (info or {}).get("subtitle", "")
+    entry["synopsis"] = (info or {}).get("synopsis", "")
+    entry["guest"] = (not is_gilles(entry["mp3"])) or bool(SIT_IN.search(entry["subtitle"]))
+
+
+def is_guest(entry):
+    """Guest-host week? Falls back to the mp3 filename when the BBC wasn't consulted."""
+    return entry["guest"] if "guest" in entry else not is_gilles(entry["mp3"])
+
+
 # ---------- feed building ----------
 
 def is_gilles(mp3_url):
@@ -96,14 +156,22 @@ def read_tracklist(date_iso):
     return ""
 
 
-def episode_description(date_iso):
-    """HTML description: intro line, plus the tracklist (line breaks kept) if one exists."""
-    intro = f"<p>Gilles Peterson Worldwide, BBC 6 Music - broadcast {date_iso}.</p>"
-    tracklist = read_tracklist(date_iso)
-    if not tracklist:
-        return intro
-    lines = [html.escape(line.rstrip()) for line in tracklist.splitlines()]
-    return intro + "<p>" + "<br>\n".join(lines) + "</p>"
+def episode_title(e):
+    if e.get("subtitle"):
+        return f'{e["date"]} - Gilles Peterson: {e["subtitle"]}'
+    return f'{e["date"]} - {e["title"]}'
+
+
+def episode_description(e):
+    """HTML description: intro line, the BBC blurb if known, plus the tracklist (line breaks kept)."""
+    out = f'<p>Gilles Peterson Worldwide, BBC 6 Music - broadcast {e["date"]}.</p>'
+    if e.get("synopsis"):
+        out += f'<p>{html.escape(e["synopsis"])}</p>'
+    tracklist = read_tracklist(e["date"])
+    if tracklist:
+        lines = [html.escape(line.rstrip()) for line in tracklist.splitlines()]
+        out += "<p>" + "<br>\n".join(lines) + "</p>"
+    return out
 
 
 def build_feed(episodes):
@@ -120,7 +188,7 @@ def build_feed(episodes):
     ET.SubElement(ch, f"{{{ITUNES}}}category", {"text": "Music"})
     ET.SubElement(ch, f"{{{ITUNES}}}explicit").text = "false"
 
-    items = sorted((e for e in episodes.values() if is_gilles(e["mp3"])),
+    items = sorted((e for e in episodes.values() if not is_guest(e)),
                    key=lambda e: e["date"], reverse=True)
 
     def pubdate(iso):
@@ -133,11 +201,11 @@ def build_feed(episodes):
 
     for e in items:
         it = ET.SubElement(ch, "item")
-        ET.SubElement(it, "title").text = f'{e["date"]} - {e["title"]}'
+        ET.SubElement(it, "title").text = episode_title(e)
         ET.SubElement(it, "link").text = e["page_url"]
         ET.SubElement(it, "guid", {"isPermaLink": "true"}).text = e["page_url"]
         ET.SubElement(it, "pubDate").text = pubdate(e["date"])
-        ET.SubElement(it, "description").text = episode_description(e["date"])
+        ET.SubElement(it, "description").text = episode_description(e)
         ET.SubElement(it, "enclosure", {
             "url": e["mp3"],
             "length": str(e.get("length", 0)),
@@ -212,9 +280,24 @@ def main():
             ctype = hdrs.get("Content-Type") or ctype
         except Exception as exc:
             print(f"  could not read mp3 size for {path}: {exc}")
-        cache[path] = {"date": date, "title": title, "page_url": url,
-                       "mp3": mp3, "length": length, "type": ctype}
-        print(f"  added {date}: {mp3}")
+        entry = {"date": date, "title": title, "page_url": url,
+                 "mp3": mp3, "length": length, "type": ctype}
+        ok, info = lookup_bbc(date)
+        if ok:
+            apply_bbc(entry, info)
+        cache[path] = entry
+        print(f"  added {date}: {mp3}" + ("  [guest host - left out of feed]" if is_guest(entry) else ""))
+
+    # Look up the BBC schedule for older episodes that haven't been checked yet, a few per run.
+    todo = sorted((p for p, e in cache.items() if not e.get("bbc_checked")),
+                  key=lambda p: cache[p]["date"], reverse=True)[:BBC_BACKFILL]
+    for path in todo:
+        ok, info = lookup_bbc(cache[path]["date"])
+        if not ok:
+            print("  stopping BBC lookups for this run")
+            break
+        apply_bbc(cache[path], info)
+        print(f"  BBC details for {cache[path]['date']}: {cache[path]['subtitle'] or '(none found)'}")
 
     CACHE_FILE.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n")
     FEED_FILE.parent.mkdir(parents=True, exist_ok=True)
