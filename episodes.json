@@ -802,5 +802,17 @@
     "synopsis": "Zakia selects music from Tulei, David Axelrod, and Mali Obomsawin.",
     "title": "December 5th",
     "type": "audio/mpeg"
+  },
+  "/2026/12/12/december-12th/": {
+    "bbc_checked": true,
+    "date": "2026-12-12",
+    "guest": false,
+    "length": 143873489,
+    "mp3": "https://worldwide.differentdrum.ca/261212-Gilles_Peterson-BBC6music.mp3",
+    "page_url": "https://gpww.differentdrum.ca/2026/12/12/december-12th/",
+    "subtitle": "Down Under Finds",
+    "synopsis": "Gilles brings a bag full of records he bought during his recent travels.",
+    "title": "December 12th",
+    "type": "audio/mpeg"
   }
 }
