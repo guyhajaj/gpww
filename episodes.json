@@ -814,5 +814,17 @@
     "synopsis": "Gilles brings a bag full of records he bought during his recent travels.",
     "title": "December 12th",
     "type": "audio/mpeg"
+  },
+  "/2026/12/19/december-19th/": {
+    "bbc_checked": true,
+    "date": "2026-12-19",
+    "guest": false,
+    "length": 114805793,
+    "mp3": "https://worldwide.differentdrum.ca/261219-Gilles_Peterson-BBC6music.mp3",
+    "page_url": "https://gpww.differentdrum.ca/2026/12/19/december-19th/",
+    "subtitle": "Standing On The Corner in session",
+    "synopsis": "Gilles spins new tracks and shares a really special session.",
+    "title": "December 19th",
+    "type": "audio/mpeg"
   }
 }
