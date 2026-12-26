@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -33,10 +34,13 @@ import xml.etree.ElementTree as ET
 
 SITE = "https://gpww.differentdrum.ca"
 CACHE_FILE = Path("episodes.json")
+STATUS_FILE = Path("site_status.json")  # exists only while the site is refusing or failing requests
+COOLDOWN = timedelta(hours=20)  # while blocked: one try and one failure email per this long
+BLOCK_CODES = (401, 403, 429)
 FEED_FILE = Path("docs/feed.xml")
 TRACKLIST_DIR = Path("tracklists")  # put one file per show here, named YYYY-MM-DD.txt
 FEED_URL = os.environ.get("FEED_URL", "")
-USER_AGENT = "gpww-personal-rss/1.0 (personal podcast feed; checks the site about once a day)"
+USER_AGENT = "gpww-personal-rss/1.1 (personal podcast feed; +https://github.com/guyhajaj/gpww)"
 DELAY_SECONDS = 1.0  # pause between requests to be gentle on the site
 BBC_SCHEDULE = "https://www.bbc.co.uk/schedules/p00fzl65/{y}/{m}/{d}"  # BBC Radio 6 Music, one page per day
 BBC_BACKFILL = int(os.environ.get("BBC_BACKFILL", "10"))  # older episodes to look up per run
@@ -232,6 +236,20 @@ def load_excluded():
     return out
 
 
+def note_site_failure(exc, status, now):
+    """Record a failed home page fetch. Returns True if this run should fail (and so send an email)."""
+    code = getattr(exc, "code", None)
+    print(f"::warning::Could not read {SITE}: {exc}")
+    last = status.get("alerted")
+    alert = not last or now - datetime.fromisoformat(last) >= COOLDOWN
+    STATUS_FILE.write_text(json.dumps({
+        "code": code,
+        "error": str(exc),
+        "alerted": now.isoformat(timespec="seconds") if alert else last,
+    }, indent=2) + "\n")
+    return alert
+
+
 def main():
     cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
 
@@ -245,17 +263,33 @@ def main():
     # has been seen (added to the feed, skipped as a guest host, or excluded) there is
     # nothing left to wait for, so exit without touching the site. Using "most recent
     # Saturday" (not "today") lets Sunday catch-up runs stop too.
-    if os.environ.get("STOP_IF_TODAY_PRESENT", "").lower() == "true":
+    timer_run = os.environ.get("STOP_IF_TODAY_PRESENT", "").lower() == "true"
+    now = datetime.now(timezone.utc)
+    status = json.loads(STATUS_FILE.read_text()) if STATUS_FILE.exists() else {}
+    if timer_run:
         today = datetime.now(timezone.utc).date()
         show = (today - timedelta(days=(today.weekday() - 5) % 7)).isoformat()
         if show in excluded or any(e["date"] == show for e in cache.values()):
             print(f"Latest show ({show}) is already handled - nothing to do")
             return
 
-    body, _ = fetch(SITE + "/")  # if this fails the run fails, so you get a notification
-    found = parse_index(body.decode("utf-8", "replace"))
-    if not found:
-        sys.exit("No episode links found on the home page - has the site layout changed?")
+        # The site refused us recently: don't keep knocking every 15 minutes.
+        if status.get("code") in BLOCK_CODES and now - datetime.fromisoformat(status["alerted"]) < COOLDOWN:
+            print(f"Site refused us (HTTP {status['code']}) at {status['alerted']} - not retrying yet")
+            return
+
+    # If the site can't be read, still rebuild the feed from the cache so new tracklists
+    # get published, then fail the run at the end (at most one failure email per COOLDOWN).
+    found, alert = [], False
+    try:
+        body, _ = fetch(SITE + "/")
+    except OSError as exc:  # HTTP errors, DNS failures and timeouts
+        alert = note_site_failure(exc, status, now)
+    else:
+        STATUS_FILE.unlink(missing_ok=True)
+        found = parse_index(body.decode("utf-8", "replace"))
+        if not found:
+            sys.exit("No episode links found on the home page - has the site layout changed?")
 
     new = [(p, d) for p, d in found if p not in cache and d not in excluded]
     print(f"{len(found)} episodes on site, {len(new)} new")
@@ -303,6 +337,8 @@ def main():
     FEED_FILE.parent.mkdir(parents=True, exist_ok=True)
     build_feed(cache).write(FEED_FILE, encoding="utf-8", xml_declaration=True)
     print(f"Wrote {FEED_FILE} with {len(cache)} episodes")
+    if alert:
+        sys.exit(f"The feed was rebuilt from saved data, but {SITE} could not be read (see warning above)")
 
 
 if __name__ == "__main__":
