@@ -1,51 +1,15 @@
 name: Update RSS feed
-
 on:
-  schedule:
-    # Saturday 18:07-23:52 UTC every 15 min, plus Sunday catch-up runs at 01:07, 05:07 and 09:07 UTC.
-    # Odd minutes on purpose: GitHub delays or drops scheduled runs at :00 and :30.
-    # Once the latest Saturday's show has been handled, remaining runs exit immediately
-    # (see STOP_IF_TODAY_PRESENT below).
-    - cron: "7,22,37,52 18-23 * * 6"
-    - cron: "7 1,5,9 * * 0"
-  workflow_dispatch:         # run by hand from the Actions tab, or by an external timer (cron-job.org)
-    inputs:
-      scheduled:               # the external timer sends "true" so the run stops early once the latest show is in
-        description: "Timer run: exit early if the latest show is already handled"
-        required: false
-        default: "false"
-  push:                      # also rebuild right after you add/edit a tracklist
-    paths:
-      - "tracklists/**"
-      - "gen_feed.py"
-      - "excluded.txt"
-
+  workflow_dispatch:
 permissions:
-  contents: write
-
-concurrency:               # overlapping runs queue up instead of colliding on the push
-  group: update-feed
-  cancel-in-progress: false
-
+  contents: read
 jobs:
-  update:
+  diag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build feed
-        run: python gen_feed.py
-        env:
-          FEED_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/feed.xml
-          STOP_IF_TODAY_PRESENT: ${{ github.event_name == 'schedule' || github.event.inputs.scheduled == 'true' }}
-
-      - name: Commit changes
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/feed.xml episodes.json
-          git diff --staged --quiet || (git commit -m "Update feed" && git pull --rebase origin main && git push)
+      - run: |
+          UA="gpww-personal-rss/1.0 (personal podcast feed; checks the site about once a day)"
+          for u in https://gpww.differentdrum.ca/robots.txt https://gpww.differentdrum.ca/ ; do
+            echo "=== $u"; curl -sS -i -A "$UA" "$u" | head -c 5000; echo; sleep 2
+          done
+          echo "=== mp3 host"; curl -sS -I -A "$UA" https://worldwide.differentdrum.ca/261219-Gilles_Peterson-BBC6music.mp3
