@@ -284,14 +284,19 @@ def main():
     try:
         body, _ = fetch(SITE + "/")
     except OSError as exc:  # HTTP errors, DNS failures and timeouts
-        alert = note_site_failure(exc, status, now)
+        if timer_run:
+            alert = note_site_failure(exc, status, now)
+        else:  # a tracklist push or a run by hand: publishing from saved data is enough
+            print(f"::warning::Could not read {SITE}: {exc} - feed rebuilt from saved data only")
     else:
         STATUS_FILE.unlink(missing_ok=True)
         found = parse_index(body.decode("utf-8", "replace"))
         if not found:
             sys.exit("No episode links found on the home page - has the site layout changed?")
 
-    new = [(p, d) for p, d in found if p not in cache and d not in excluded]
+    # Episodes added by hand ("manual": true in episodes.json) are kept as they are, not added twice.
+    manual = {e["date"] for e in cache.values() if e.get("manual")}
+    new = [(p, d) for p, d in found if p not in cache and d not in excluded and d not in manual]
     print(f"{len(found)} episodes on site, {len(new)} new")
 
     for path, date in new:

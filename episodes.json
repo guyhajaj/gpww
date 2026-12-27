@@ -826,5 +826,14 @@
     "synopsis": "Gilles spins new tracks and shares a really special session.",
     "title": "December 19th",
     "type": "audio/mpeg"
+  },
+  "manual/2026-12-26": {
+    "date": "2026-12-26",
+    "length": 0,
+    "manual": true,
+    "mp3": "https://worldwide.differentdrum.ca/261226-Gilles_Peterson-BBC6music.mp3",
+    "page_url": "https://worldwide.differentdrum.ca/261226-Gilles_Peterson-BBC6music.mp3",
+    "title": "December 26th",
+    "type": "audio/mpeg"
   }
 }
