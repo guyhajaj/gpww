@@ -828,11 +828,15 @@
     "type": "audio/mpeg"
   },
   "manual/2026-12-26": {
+    "bbc_checked": true,
     "date": "2026-12-26",
+    "guest": false,
     "length": 0,
     "manual": true,
     "mp3": "https://worldwide.differentdrum.ca/261226-Gilles_Peterson-BBC6music.mp3",
     "page_url": "https://worldwide.differentdrum.ca/261226-Gilles_Peterson-BBC6music.mp3",
+    "subtitle": "Best of 2026",
+    "synopsis": "Gilles plays his favourite tracks from this year.",
     "title": "December 26th",
     "type": "audio/mpeg"
   }
